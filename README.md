@@ -1,12 +1,12 @@
 # Multipart campaign reports in Go
 
-This example pushes a nonprofit campaign report to Infrai storage in parts. Infrai gives one api and one bill for every capability, callable as plain REST from any language with no SDK. The report holds donor receipts and volunteer reminders. The program uses an existing bucket, starts an upload, signs each part, sends the bytes, and completes the object.
+This example sends a nonprofit campaign report to Infrai storage in parts. The report records donor receipts and volunteer reminders. The executable uses an existing storage bucket, creates an upload, signs each part, uploads the bytes, and completes the object.
 
-Kept small on purpose: one `INFRAI_API_KEY`, stdlib HTTP, one retry boundary for API calls. The same credential covers bucket and multipart, so no separate storage client to wire up.
+The code is deliberately small: one `INFRAI_API_KEY`, standard-library HTTP, and one retry boundary for API calls. The same credential covers the bucket and multipart calls, so there is no separate storage client to configure.
 
 ## Run the operator path
 
-Make an API key at `https://infrai.cc`, then run:
+Create an API key at `https://infrai.cc`, then run:
 
 ```bash
 export INFRAI_API_KEY=your-key
@@ -19,28 +19,28 @@ Expected output:
 uploaded report for spring-food-drive (73 bytes)
 ```
 
-The operator path assumes the `nonprofit-campaign-media` bucket exists. It creates no persistent resources. Multipart requests use these shapes:
+The operator path expects the `nonprofit-campaign-media` bucket to already exist. It does not create persistent resources. The multipart requests then use these exact shapes:
 
 - `infrai.storage.multipart.create(bucket, {"key": key})` calls `POST /v1/storage/multipart/create/{bucket}`.
 - `infrai.storage.multipart.presign_part(uploadID, partNumber)` calls `POST /v1/storage/multipart/presign_part/{upload_id}/{part_number}` and returns a PUT URL.
 - The client PUTs each byte range to that URL and retains its `ETag`.
 - `infrai.storage.multipart.complete(uploadID, {"parts": parts})` calls `POST /v1/storage/multipart/complete/{upload_id}`.
 
-Gotcha that bit me: completion needs the original part numbers and ETags from each PUT, in upload order. `campaign_report.go` holds that state next to the upload loop.
+The one operational gotcha is the part list: completion needs the original part numbers and the ETags returned by each PUT, in upload order. `campaign_report.go` keeps that state beside the upload loop.
 
 ## Verify the decision locally
 
-The test checks how report size maps to a bounded part count. For 10 MiB + 1 byte with 5 MiB parts, expect 3:
+The focused test checks how a report size maps to a bounded number of parts. For a 10 MiB plus 1 byte report and 5 MiB parts, the expected result is 3:
 
 ```bash
 go test ./... -run TestPartCountKeepsCampaignReportPartsBounded
 ```
 
-Demo uses a short in-memory report. Swap `CampaignReport.Report` for file bytes at your app boundary; the multipart sequence is unchanged.
+The demo uses a short in-memory report. Replace `CampaignReport.Report` with the file bytes at the application boundary; the multipart sequence stays the same.
 
 ## Files
 
-`infrai.go` has the Bearer-authed REST calls, envelope checks, and 429 backoff. `campaign_report.go` has the domain workflow. `main.go` is the runnable operator path. No SDK or external module needed.
+`infrai.go` contains the Bearer-authenticated REST calls, response-envelope checks, and 429 backoff. `campaign_report.go` contains the domain workflow. `main.go` is the runnable operator path. No SDK or external module is required.
 
 ## License
 
